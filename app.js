@@ -78,6 +78,8 @@ const TURKISH_CHAR_MAP = Object.freeze({
  * @property {boolean} isFocusSessionActive
  * @property {number | null} remainingSeconds
  * @property {number | null} countdownTimerId
+ * @property {number | null} lastSuccessCount
+ * @property {number | null} lastFailedCount
  */
 
 /** @type {AppState} */
@@ -91,6 +93,8 @@ const appState = {
   isFocusSessionActive: false,
   remainingSeconds: null,
   countdownTimerId: null,
+  lastSuccessCount: null,
+  lastFailedCount: null,
 };
 
 /**
@@ -595,34 +599,52 @@ function startCountdown(elements, durationMinutes) {
 }
 
 /**
- * Coordinates countdown start/stop transitions with the latest V1 status and V0 minutes.
- * Starts only on transition into "focus"; stops immediately on any non-focus status.
+ * Coordinates countdown start/stop/restart transitions with V1 status, V0 minutes,
+ * and V2/V3 session counters.
+ * - Starts on transition into "focus".
+ * - Restarts from current V0 when already in "focus" if V2 or V3 increased since the previous poll.
+ * - Immediately stops and displays "--:--" on any non-focus status ("Hazir", "IHLAL", "Basarisiz", "Tebrikler").
  * @param {DashboardElements} elements
  * @param {StatusTheme} statusTheme
  * @param {number | null} targetMinutes
+ * @param {number | null} [successCount=null]
+ * @param {number | null} [failedCount=null]
  */
-function syncCountdownWithStatus(elements, statusTheme, targetMinutes) {
+function syncCountdownWithStatus(
+  elements,
+  statusTheme,
+  targetMinutes,
+  successCount = null,
+  failedCount = null
+) {
+  const hasSessionCounterIncreased =
+    (appState.lastSuccessCount !== null &&
+      successCount !== null &&
+      successCount > appState.lastSuccessCount) ||
+    (appState.lastFailedCount !== null &&
+      failedCount !== null &&
+      failedCount > appState.lastFailedCount);
+
+  if (successCount !== null) {
+    appState.lastSuccessCount = successCount;
+  }
+  if (failedCount !== null) {
+    appState.lastFailedCount = failedCount;
+  }
+
   if (statusTheme === "focus") {
-    if (!appState.isFocusSessionActive) {
+    if (!appState.isFocusSessionActive || hasSessionCounterIncreased) {
       const resolvedMinutes = targetMinutes ?? appState.currentTargetMinutes;
       if (resolvedMinutes !== null && resolvedMinutes >= 1) {
         startCountdown(elements, resolvedMinutes);
       } else {
-        renderCountdown(elements, null, false);
+        stopCountdown(elements);
       }
     }
     return;
   }
 
-  if (
-    appState.isFocusSessionActive ||
-    appState.countdownTimerId !== null ||
-    appState.remainingSeconds !== null
-  ) {
-    stopCountdown(elements);
-  } else {
-    renderCountdown(elements, null, false);
-  }
+  stopCountdown(elements);
 }
 
 /**
@@ -773,7 +795,13 @@ async function syncDashboard(elements, force = false) {
       const data = dataResult.value;
       renderTargetDuration(elements, data.targetMinutes);
       const activeTheme = renderLiveStatus(elements, data.liveMessage);
-      syncCountdownWithStatus(elements, activeTheme, data.targetMinutes);
+      syncCountdownWithStatus(
+        elements,
+        activeTheme,
+        data.targetMinutes,
+        data.successCount,
+        data.failedCount
+      );
       renderSessionStats(elements, data.successCount, data.failedCount);
       renderLastSyncTime(elements, new Date());
     } else {
