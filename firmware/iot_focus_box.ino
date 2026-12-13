@@ -9,8 +9,8 @@
 #include <BlynkSimpleEsp32.h>
 
 // 2. WI-FI BİLGİLERİ
-char ssid[] = "duman2344";
-char pass[] = "xl2.r8ba!cv";
+char ssid[] = "WIFI_AG_ADI";
+char pass[] = "WIFI_SIFRESI";
 
 // 3. ESP32 PİN TANIMLAMALARI
 const int kapakButonPin = 18;
