@@ -4,8 +4,9 @@
 const BLYNK_TOKEN = "YjI2s71px-5-2649vyRFrBa-h2lGabDY";
 
 const BLYNK_API_BASE = "https://blynk.cloud/external/api";
-const POLL_INTERVAL_MS = 2000;
+const POLL_INTERVAL_MS = 1000;
 const COUNTDOWN_TICK_MS = 1000;
+const NETWORK_LATENCY_OFFSET_SECONDS = 1;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const INACTIVE_COUNTDOWN_TEXT = "--:--";
@@ -569,21 +570,27 @@ function stopCountdown(elements) {
 }
 
 /**
- * Starts a fresh 1-second countdown timer from the given target duration (minutes).
- * Never decrements below 0.
+ * Starts a fresh 1-second countdown timer from the given target duration (minutes),
+ * subtracting NETWORK_LATENCY_OFFSET_SECONDS to compensate for polling/network delay
+ * (clamped to at least 1 second initially). Never decrements below 0.
  * @param {DashboardElements} elements
  * @param {number} durationMinutes
  */
 function startCountdown(elements, durationMinutes) {
-  const totalSeconds = Number(durationMinutes) * SECONDS_PER_MINUTE;
-  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+  const rawSeconds = Number(durationMinutes) * SECONDS_PER_MINUTE;
+  if (!Number.isFinite(rawSeconds) || rawSeconds <= 0) {
     stopCountdown(elements);
     return;
   }
 
+  const initialSeconds = Math.max(
+    1,
+    Math.trunc(rawSeconds) - NETWORK_LATENCY_OFFSET_SECONDS
+  );
+
   clearCountdownInterval();
   appState.isFocusSessionActive = true;
-  appState.remainingSeconds = Math.trunc(totalSeconds);
+  appState.remainingSeconds = initialSeconds;
   renderCountdown(elements, appState.remainingSeconds, true);
 
   appState.countdownTimerId = window.setInterval(() => {
@@ -914,7 +921,7 @@ function bindEventListeners(elements) {
 }
 
 /**
- * Initializes the dashboard on page load and starts 2-second automatic polling.
+ * Initializes the dashboard on page load and starts 1-second automatic polling.
  */
 function initDashboard() {
   try {
